@@ -9,6 +9,11 @@ import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.util.smali.ExternalLabel
 import app.morphe.patches.hami.shared.Constants.COMPATIBILITY_HAMI
 
+// v1.1.0 (2026-12-25): target 7.12.1032 only. v1.0.3 validation used
+// List.contains(String) on List<UserProfileInfo> (always false); now
+// iterates comparing userProfileId equals. Hooks: z(...) regs5 v2/v3;
+// onNext(Object) regs9, insert index 9, proceed [77], App.k.
+//
 // Plan B 用嘅本地儲存：patch 自己記低用戶揀咗邊個 profile，唔依賴 server。
 // 用一個 patch 專屬嘅 SharedPreferences 檔（morphe_hami／last_profile_id），
 // 唔掂 app 自己嘅 prefs。檔名同 key 直接寫喺下面兩段 smali 入面。
@@ -49,7 +54,7 @@ import app.morphe.patches.hami.shared.Constants.COMPATIBILITY_HAMI
 // UserProfileSelectActivity$16.<init> 兩個 call）。
 private object SetDeviceUserProfileIdFingerprint : Fingerprint(
     definingClass = "Lcom/cht/ottPlayer/ui/UserProfileSelectActivity;",
-    name = "setDeviceUserProfileId",
+    name = "z",
     returnType = "V",
     parameters = listOf(
         "Landroid/content/Context;",
@@ -58,10 +63,10 @@ private object SetDeviceUserProfileIdFingerprint : Fingerprint(
     ),
     filters = listOf(
         methodCall(
-            "Lcom/cht/ottPlayer/OttService;->l2(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Lio/reactivex/Flowable;"
+            "Lcom/cht/ottPlayer/OttService;->s1(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Lio/reactivex/internal/operators/flowable/FlowableMap;"
         ),
         methodCall(
-            "Lcom/cht/ottPlayer/ui/UserProfileSelectActivity\$16;-><init>(Landroid/content/Context;Ljava/lang/String;Ljava/util/List;ZLandroid/content/Context;Lcom/cht/ottPlayer/util/OnNextListener;)V"
+            "Lcom/cht/ottPlayer/ui/UserProfileSelectActivity\$16;-><init>(Landroid/content/Context;Ljava/util/List;Landroid/content/Context;Lcom/cht/ottPlayer/util/OnNextListener;)V"
         ),
     )
 )
@@ -90,12 +95,12 @@ val recordProfileChoicePatch = bytecodePatch(
                 """
                     const-string v0, "morphe_hami"
                     const/4 v1, 0x0
-                    invoke-virtual {v7, v0, v1}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
+                    invoke-virtual {v2, v0, v1}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
                     move-result-object v0
                     invoke-interface {v0}, Landroid/content/SharedPreferences;->edit()Landroid/content/SharedPreferences${'$'}Editor;
                     move-result-object v0
                     const-string v1, "last_profile_id"
-                    invoke-interface {v0, v1, v8}, Landroid/content/SharedPreferences${'$'}Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences${'$'}Editor;
+                    invoke-interface {v0, v1, v3}, Landroid/content/SharedPreferences${'$'}Editor;->putString(Ljava/lang/String;Ljava/lang/String;)Landroid/content/SharedPreferences${'$'}Editor;
                     move-result-object v0
                     invoke-interface {v0}, Landroid/content/SharedPreferences${'$'}Editor;->apply()V
                 """,
@@ -147,13 +152,13 @@ private object MainActivityProfileSelectFingerprint : Fingerprint(
     definingClass = "Lcom/cht/ottPlayer/ui/MainActivity\$2\$9;",
     name = "onNext",
     returnType = "V",
-    parameters = listOf("Ljava/util/List;"),
+    parameters = listOf("Ljava/lang/Object;"),
     filters = listOf(
         methodCall(
-            "Lcom/cht/ottPlayer/util/AccountManager;->i(Landroid/content/Context;)Z"
+            "Lcom/cht/ottPlayer/util/Prefs;->d(Landroid/content/Context;Ljava/lang/String;)Z"
         ),
         methodCall(
-            "Lcom/cht/ottPlayer/ui/UserProfileSelectActivity;->buildIntent(Landroid/content/Context;Lcom/cht/ottPlayer/util/OnNextListener;)Landroid/content/Intent;"
+            "Lcom/cht/ottPlayer/ui/UserProfileSelectActivity;->x(Landroid/content/Context;)Landroid/content/Intent;"
         ),
     )
 )
@@ -170,33 +175,43 @@ val skipProfileSelectPatch = bytecodePatch(
             // 插入點：index 6，登入檢查（if-eqz）之後、sget-object App.p 之前。
             // Proceed 位：instruction [79]（view setup＋buildViews 嗰段開頭）。
             addInstructionsWithLabels(
-                6,
+                9,
                 """
-                    iget-object v7, v6, Lcom/cht/ottPlayer/ui/MainActivity$2$9;->this$1:Lcom/cht/ottPlayer/ui/MainActivity$2;
-                    iget-object v7, v7, Lcom/cht/ottPlayer/ui/MainActivity$2;->this$0:Lcom/cht/ottPlayer/ui/MainActivity;
+                    iget-object v8, v7, Lcom/cht/ottPlayer/ui/MainActivity$2$9;->a:Lcom/cht/ottPlayer/ui/MainActivity$2;
+                    iget-object v8, v8, Lcom/cht/ottPlayer/ui/MainActivity$2;->a:Lcom/cht/ottPlayer/ui/MainActivity;
                     const-string v3, "morphe_hami"
                     const/4 v4, 0x0
-                    invoke-virtual {v7, v3, v4}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
-                    move-result-object v1
-                    if-eqz v1, :morphe_fallthrough
+                    invoke-virtual {v8, v3, v4}, Landroid/content/Context;->getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;
+                    move-result-object v2
+                    if-eqz v2, :morphe_fallthrough
                     const-string v3, "last_profile_id"
                     const-string v4, ""
-                    invoke-interface {v1, v3, v4}, Landroid/content/SharedPreferences;->getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
-                    move-result-object v1
-                    if-eqz v1, :morphe_fallthrough
-                    invoke-virtual {v1}, Ljava/lang/String;->isEmpty()Z
-                    move-result v2
-                    if-nez v2, :morphe_fallthrough
-                    sget-object v7, Lcom/cht/ottPlayer/App;->p:Ljava/util/List;
-                    if-eqz v7, :morphe_fallthrough
-                    invoke-interface {v7, v1}, Ljava/util/List;->contains(Ljava/lang/Object;)Z
-                    move-result v2
+                    invoke-interface {v2, v3, v4}, Landroid/content/SharedPreferences;->getString(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+                    move-result-object v2
                     if-eqz v2, :morphe_fallthrough
+                    invoke-virtual {v2}, Ljava/lang/String;->isEmpty()Z
+                    move-result v4
+                    if-nez v4, :morphe_fallthrough
+                    sget-object v5, Lcom/cht/ottPlayer/App;->k:Ljava/util/List;
+                    if-eqz v5, :morphe_fallthrough
+                    invoke-interface {v5}, Ljava/util/List;->iterator()Ljava/util/Iterator;
+                    move-result-object v6
+                    :morphe_loop
+                    invoke-interface {v6}, Ljava/util/Iterator;->hasNext()Z
+                    move-result v4
+                    if-eqz v4, :morphe_fallthrough
+                    invoke-interface {v6}, Ljava/util/Iterator;->next()Ljava/lang/Object;
+                    move-result-object v3
+                    check-cast v3, Lcom/cht/ottPlayer/model/UserProfileInfo;
+                    iget-object v3, v3, Lcom/cht/ottPlayer/model/UserProfileInfo;->userProfileId:Ljava/lang/String;
+                    invoke-virtual {v2, v3}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+                    move-result v4
+                    if-eqz v4, :morphe_loop
                     goto :morphe_proceed
                     :morphe_fallthrough
                     nop
                 """,
-                ExternalLabel("morphe_proceed", getInstruction(79))
+                ExternalLabel("morphe_proceed", getInstruction(77))
             )
         }
     }

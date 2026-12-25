@@ -9,7 +9,7 @@ Morphe patches for the Hami Video Android app (`com.cht.ottPlayer`).
 | Skip profile selection on launch | Bytecode | Skips the member/profile selection page on launch when a profile was already chosen (remembers the last selected profile). Without this, the app asks which member to use on every launch when the account has more than one profile. |
 | Record selected profile locally | Bytecode | Records the profile the user picks into a patch-owned SharedPreferences file (`morphe_hami` / `last_profile_id`), so the skip patch has a value to read on the next launch. |
 
-Compatible with Hami Video **7.12.1017** (versionCode `1017`) only.
+Compatible with Hami Video **7.12.1032** (versionCode `1032`) only.
 Fingerprints are pinned to that version; an app update will require re-verification.
 
 ## Build
@@ -59,3 +59,16 @@ manual switching works, but the v1 skip did not trigger — see above).
 v1.0.2 changes the data source to local storage; it still needs a
 real-phone test: install the new module, pick a profile once, then
 relaunch and check the page is skipped.
+
+## Changelog
+
+### 1.1.0 (2026-12-25)
+
+- Target Hami Video 7.12.1032 only (fingerprints/registers rewritten for
+  its obfuscated names: `App.k`, `onNext(Object)`, `z(...)`).
+- Fix the v1.0.3 validation bug: the profile list holds `UserProfileInfo`
+  objects, so `List.contains(String)` was always false and the selection
+  page always showed. Validation now iterates the list comparing
+  `userProfileId` with `equals`.
+- Correct the signing-certificate signature in Constants to the verified
+  certificate SHA-256; bump Morphe patches plugin to 2.1.2.
